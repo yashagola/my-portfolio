@@ -1,7 +1,7 @@
 // Replace with your Supabase Project URL & anon key for shared multi-user sync
 const SUPABASE_URL = "";
 const SUPABASE_ANON_KEY = "";
-const LOCAL_KEY = "shared_leads_fallback_v1";
+const LOCAL_KEY = "sb_publishable_Ktdcs3Tq9836xmZQaCtZKg_RwP7cotF";
 
 const isCloudEnabled = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
