@@ -3,144 +3,90 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>City-Wise Real Estate Leads Tracker</title>
+  <title>Shared City-Wise Leads</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
       <div>
-        <h1>Client Leads Tracker</h1>
-        <p class="subtitle">City-wise call requirements • LocalStorage + JSON/CSV backup</p>
+        <h1>Shared Leads Desk</h1>
+        <p id="syncStatus" class="subtitle">Connecting...</p>
       </div>
-      <div class="actions">
-        <button type="button" id="exportJsonBtn" class="btn btn-secondary">Export JSON</button>
-        <label class="btn btn-secondary file-label">
-          Import JSON
-          <input type="file" id="importJsonInput" accept="application/json" hidden />
-        </label>
+      <div class="topbar-actions">
+        <button type="button" id="refreshBtn" class="btn btn-ghost">Refresh</button>
         <button type="button" id="exportCsvBtn" class="btn btn-primary">Export CSV</button>
       </div>
     </div>
   </header>
 
-  <main class="container main-grid">
-    <!-- Input Form -->
-    <section class="card form-card" aria-label="Add Lead">
-      <div class="card-header">
-        <h2 id="formTitle">Add New Lead</h2>
-        <button type="button" id="cancelEditBtn" class="btn-link hidden">Cancel Edit</button>
+  <main class="container layout">
+    <!-- Quick Select + 3-Field Entry -->
+    <section class="card entry-card">
+      <div class="card-head">
+        <h2 id="formTitle">Quick Add Lead</h2>
+        <button type="button" id="cancelEditBtn" class="btn-link hidden">Cancel</button>
       </div>
 
       <form id="leadForm" novalidate>
         <input type="hidden" id="editId" />
 
-        <div class="form-grid">
-          <div class="field">
-            <label for="mobile">Mobile Number *</label>
-            <input
-              type="tel"
-              id="mobile"
-              placeholder="e.g. 9876543210"
-              inputmode="numeric"
-              required
-            />
+        <!-- 1. City Select -->
+        <div class="field">
+          <span class="label">City (Select)</span>
+          <div class="pill-grid" id="cityPills" role="radiogroup" aria-label="City">
+            <label class="pill"><input type="radio" name="city" value="Ahmedabad" checked /><span>Ahmedabad</span></label>
+            <label class="pill"><input type="radio" name="city" value="Surat" /><span>Surat</span></label>
+            <label class="pill"><input type="radio" name="city" value="Vadodara" /><span>Vadodara</span></label>
+            <label class="pill"><input type="radio" name="city" value="Rajkot" /><span>Rajkot</span></label>
+            <label class="pill"><input type="radio" name="city" value="Gandhinagar" /><span>Gandhinagar</span></label>
           </div>
+        </div>
 
-          <div class="field">
-            <label for="city">City Name *</label>
-            <select id="city" required>
-              <option value="">Select City</option>
-              <option value="Ahmedabad">Ahmedabad</option>
-              <option value="Surat">Surat</option>
-              <option value="Vadodara">Vadodara</option>
-              <option value="Rajkot">Rajkot</option>
-              <option value="Gandhinagar">Gandhinagar</option>
-              <option value="Other">Other</option>
-            </select>
+        <!-- 2. Requirement Select -->
+        <div class="field">
+          <span class="label">Requirement (Select)</span>
+          <div class="pill-grid" id="reqPills" role="radiogroup" aria-label="Requirement">
+            <label class="pill"><input type="radio" name="requirement" value="1 BHK" /><span>1 BHK</span></label>
+            <label class="pill"><input type="radio" name="requirement" value="2 BHK" checked /><span>2 BHK</span></label>
+            <label class="pill"><input type="radio" name="requirement" value="3 BHK" /><span>3 BHK</span></label>
+            <label class="pill"><input type="radio" name="requirement" value="Tenant" /><span>Tenant</span></label>
+            <label class="pill"><input type="radio" name="requirement" value="House" /><span>House</span></label>
           </div>
+        </div>
 
+        <!-- 3. Only 3 Typed Fields: Number, Area, Budget -->
+        <div class="three-inputs">
           <div class="field">
-            <label for="area">Area / Locality *</label>
-            <input
-              type="text"
-              id="area"
-              placeholder="e.g. Thaltej, SG Highway, Satellite"
-              required
-            />
+            <label for="mobile">Mobile *</label>
+            <input type="tel" id="mobile" inputmode="numeric" placeholder="9876543210" required />
           </div>
-
+          <div class="field">
+            <label for="area">Area *</label>
+            <input type="text" id="area" placeholder="Thaltej" required />
+          </div>
           <div class="field">
             <label for="budget">Budget *</label>
-            <input
-              type="text"
-              id="budget"
-              placeholder="e.g. 65L - 80L or 18k/mo"
-              required
-            />
+            <input type="text" id="budget" placeholder="65L / 18k" required />
           </div>
         </div>
 
-        <div class="field">
-          <span class="label-text">Requirement Type *</span>
-          <div class="segmented-group" role="radiogroup" aria-label="Requirement Type">
-            <label class="chip">
-              <input type="radio" name="requirement" value="1 BHK" required />
-              <span>1 BHK</span>
-            </label>
-            <label class="chip">
-              <input type="radio" name="requirement" value="2 BHK" />
-              <span>2 BHK</span>
-            </label>
-            <label class="chip">
-              <input type="radio" name="requirement" value="3 BHK" />
-              <span>3 BHK</span>
-            </label>
-            <label class="chip">
-              <input type="radio" name="requirement" value="Tenant" />
-              <span>Tenant</span>
-            </label>
-            <label class="chip">
-              <input type="radio" name="requirement" value="House" />
-              <span>House</span>
-            </label>
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="notes">Call Notes (Optional)</label>
-          <input
-            type="text"
-            id="notes"
-            placeholder="e.g. Top floor, furnished, immediate visit"
-          />
-        </div>
-
-        <div class="form-actions">
-          <button type="submit" id="submitBtn" class="btn btn-primary btn-full">
-            Save Lead
-          </button>
-        </div>
-        <p id="formError" class="error-text" role="alert"></p>
+        <button type="submit" id="submitBtn" class="btn btn-primary btn-block">Add Lead</button>
+        <p id="formError" class="error-msg" role="alert"></p>
       </form>
     </section>
 
-    <!-- Filters & Leads List -->
-    <section class="card list-card" aria-label="Leads List">
-      <div class="toolbar">
-        <div class="stats" id="statsBar">Total: 0</div>
-
-        <div class="filters">
-          <input
-            type="search"
-            id="searchInput"
-            placeholder="Search mobile, area, budget..."
-          />
-          <select id="filterCity" aria-label="Filter by City">
+    <!-- All Shared Leads -->
+    <section class="card board-card">
+      <div class="board-toolbar">
+        <div class="summary" id="summaryText">0 Leads</div>
+        <div class="filter-row">
+          <input type="search" id="searchInput" placeholder="Search number, area, budget..." />
+          <select id="filterCity" aria-label="Filter City">
             <option value="ALL">All Cities</option>
           </select>
-          <select id="filterReq" aria-label="Filter by Requirement">
-            <option value="ALL">All Requirements</option>
+          <select id="filterReq" aria-label="Filter Requirement">
+            <option value="ALL">All Types</option>
             <option value="1 BHK">1 BHK</option>
             <option value="2 BHK">2 BHK</option>
             <option value="3 BHK">3 BHK</option>
@@ -150,7 +96,7 @@
         </div>
       </div>
 
-      <div id="cityGroups" class="city-groups"></div>
+      <div id="leadsContainer" class="city-stack"></div>
     </section>
   </main>
 
