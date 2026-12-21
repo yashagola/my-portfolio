@@ -1,140 +1,207 @@
-const STORAGE_KEY = "city_wise_real_estate_leads_v1";
+// Replace with your Supabase Project URL & anon key for shared multi-user sync
+const SUPABASE_URL = "";
+const SUPABASE_ANON_KEY = "";
+const LOCAL_KEY = "shared_leads_fallback_v1";
+
+const isCloudEnabled = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
 const state = {
-  leads: loadLeads(),
+  leads: [],
   search: "",
   city: "ALL",
   requirement: "ALL",
 };
 
 const els = {
+  syncStatus: document.getElementById("syncStatus"),
+  refreshBtn: document.getElementById("refreshBtn"),
+  exportCsvBtn: document.getElementById("exportCsvBtn"),
   form: document.getElementById("leadForm"),
   formTitle: document.getElementById("formTitle"),
   submitBtn: document.getElementById("submitBtn"),
   cancelEditBtn: document.getElementById("cancelEditBtn"),
   editId: document.getElementById("editId"),
   mobile: document.getElementById("mobile"),
-  city: document.getElementById("city"),
   area: document.getElementById("area"),
   budget: document.getElementById("budget"),
-  notes: document.getElementById("notes"),
   formError: document.getElementById("formError"),
+  summaryText: document.getElementById("summaryText"),
   searchInput: document.getElementById("searchInput"),
   filterCity: document.getElementById("filterCity"),
   filterReq: document.getElementById("filterReq"),
-  statsBar: document.getElementById("statsBar"),
-  cityGroups: document.getElementById("cityGroups"),
-  exportJsonBtn: document.getElementById("exportJsonBtn"),
-  importJsonInput: document.getElementById("importJsonInput"),
-  exportCsvBtn: document.getElementById("exportCsvBtn"),
+  leadsContainer: document.getElementById("leadsContainer"),
 };
 
-function loadLeads() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+function getRadioValue(name) {
+  return document.querySelector(`input[name="${name}"]:checked`)?.value || "";
 }
 
-function saveLeads() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state.leads));
-}
-
-function getSelectedRequirement() {
-  const checked = document.querySelector('input[name="requirement"]:checked');
-  return checked ? checked.value : "";
-}
-
-function setSelectedRequirement(value) {
-  const radios = document.querySelectorAll('input[name="requirement"]');
-  radios.forEach((r) => {
-    r.checked = r.value === value;
+function setRadioValue(name, value) {
+  document.querySelectorAll(`input[name="${name}"]`).forEach((input) => {
+    input.checked = input.value === value;
   });
 }
 
-function sanitizePhone(value) {
-  return value.replace(/\D/g, "").slice(0, 15);
+function cleanPhone(v) {
+  return v.replace(/\D/g, "").slice(0, 15);
 }
 
-function escapeHtml(str) {
-  return String(str ?? "")
+function esc(v) {
+  return String(v ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 }
 
-function resetForm() {
-  els.form.reset();
-  els.editId.value = "";
-  els.formTitle.textContent = "Add New Lead";
-  els.submitBtn.textContent = "Save Lead";
-  els.cancelEditBtn.classList.add("hidden");
-  els.formError.textContent = "";
+function loadLocal() {
+  try {
+    const data = JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]");
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
 }
 
-function syncCityFilterOptions() {
-  const current = els.filterCity.value;
-  const cities = [...new Set(state.leads.map((l) => l.city).filter(Boolean))].sort();
-  els.filterCity.innerHTML =
-    '<option value="ALL">All Cities</option>' +
-    cities.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
-  els.filterCity.value = cities.includes(current) ? current : "ALL";
-  state.city = els.filterCity.value;
+function saveLocal(items) {
+  localStorage.setItem(LOCAL_KEY, JSON.stringify(items));
 }
 
-function getFilteredLeads() {
-  const q = state.search.trim().toLowerCase();
-  return state.leads.filter((lead) => {
-    if (state.city !== "ALL" && lead.city !== state.city) return false;
-    if (state.requirement !== "ALL" && lead.requirement !== state.requirement) return false;
-    if (!q) return true;
-    return [lead.mobile, lead.city, lead.area, lead.budget, lead.requirement, lead.notes]
-      .join(" ")
-      .toLowerCase()
-      .includes(q);
+async function sbRequest(path, options = {}) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...options,
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+      ...(options.headers || {}),
+    },
   });
+  if (!res.ok) throw new Error(`Supabase error ${res.status}`);
+  return res.status === 204 ? null : res.json();
 }
 
-function render() {
-  syncCityFilterOptions();
-  const filtered = getFilteredLeads();
-
-  els.statsBar.textContent = `Showing ${filtered.length} of ${state.leads.length} leads`;
-
-  if (filtered.length === 0) {
-    els.cityGroups.innerHTML =
-      '<div class="empty-state">No matching leads found. Add a lead on the left to get started.</div>';
+async function fetchLeads() {
+  if (!isCloudEnabled) {
+    state.leads = loadLocal();
+    els.syncStatus.textContent = "Local mode (add Supabase keys in app.js for shared live sync)";
+    render();
     return;
   }
 
-  const grouped = filtered.reduce((acc, lead) => {
-    const cityKey = lead.city || "Other";
-    if (!acc[cityKey]) acc[cityKey] = [];
-    acc[cityKey].push(lead);
+  els.syncStatus.textContent = "Syncing shared leads...";
+  try {
+    const rows = await sbRequest("leads?select=*&order=created_at.desc");
+    state.leads = Array.isArray(rows) ? rows : [];
+    saveLocal(state.leads);
+    els.syncStatus.textContent = "Live shared sync active (all team members see all leads)";
+  } catch {
+    state.leads = loadLocal();
+    els.syncStatus.textContent = "Offline fallback (showing cached leads)";
+  }
+  render();
+}
+
+async function createLead(payload) {
+  if (!isCloudEnabled) {
+    const item = { id: String(Date.now() + Math.random()), ...payload, created_at: new Date().toISOString() };
+    state.leads.unshift(item);
+    saveLocal(state.leads);
+    return;
+  }
+  const [created] = await sbRequest("leads", { method: "POST", body: JSON.stringify(payload) });
+  if (created) state.leads.unshift(created);
+  saveLocal(state.leads);
+}
+
+async function updateLead(id, payload) {
+  if (!isCloudEnabled) {
+    state.leads = state.leads.map((x) => (x.id === id ? { ...x, ...payload } : x));
+    saveLocal(state.leads);
+    return;
+  }
+  const [updated] = await sbRequest(`leads?id=eq.${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+  state.leads = state.leads.map((x) => (x.id === id ? updated || { ...x, ...payload } : x));
+  saveLocal(state.leads);
+}
+
+async function deleteLead(id) {
+  if (!isCloudEnabled) {
+    state.leads = state.leads.filter((x) => x.id !== id);
+    saveLocal(state.leads);
+    return;
+  }
+  await sbRequest(`leads?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+  state.leads = state.leads.filter((x) => x.id !== id);
+  saveLocal(state.leads);
+}
+
+function resetForm() {
+  els.editId.value = "";
+  els.mobile.value = "";
+  els.area.value = "";
+  els.budget.value = "";
+  els.formError.textContent = "";
+  els.formTitle.textContent = "Quick Add Lead";
+  els.submitBtn.textContent = "Add Lead";
+  els.cancelEditBtn.classList.add("hidden");
+  setRadioValue("city", "Ahmedabad");
+  setRadioValue("requirement", "2 BHK");
+}
+
+function syncCityFilter() {
+  const prev = els.filterCity.value;
+  const cities = [...new Set(state.leads.map((l) => l.city).filter(Boolean))].sort();
+  els.filterCity.innerHTML =
+    '<option value="ALL">All Cities</option>' +
+    cities.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  els.filterCity.value = cities.includes(prev) ? prev : "ALL";
+  state.city = els.filterCity.value;
+}
+
+function render() {
+  syncCityFilter();
+  const q = state.search.trim().toLowerCase();
+
+  const filtered = state.leads.filter((l) => {
+    if (state.city !== "ALL" && l.city !== state.city) return false;
+    if (state.requirement !== "ALL" && l.requirement !== state.requirement) return false;
+    if (!q) return true;
+    return [l.mobile, l.city, l.area, l.requirement, l.budget].join(" ").toLowerCase().includes(q);
+  });
+
+  els.summaryText.textContent = `Showing ${filtered.length} of ${state.leads.length} shared leads`;
+
+  if (!filtered.length) {
+    els.leadsContainer.innerHTML = '<div class="empty">No leads match this filter yet.</div>';
+    return;
+  }
+
+  const groups = filtered.reduce((acc, item) => {
+    const key = item.city || "Other";
+    (acc[key] ||= []).push(item);
     return acc;
   }, {});
 
-  const sortedCities = Object.keys(grouped).sort();
-
-  els.cityGroups.innerHTML = sortedCities
+  els.leadsContainer.innerHTML = Object.keys(groups)
+    .sort()
     .map((city) => {
-      const rows = grouped[city]
+      const rows = groups[city]
         .map(
-          (lead) => `
+          (l) => `
           <tr>
-            <td><a href="tel:${escapeHtml(lead.mobile)}">${escapeHtml(lead.mobile)}</a></td>
-            <td>${escapeHtml(lead.area)}</td>
-            <td><span class="badge">${escapeHtml(lead.requirement)}</span></td>
-            <td><strong>${escapeHtml(lead.budget)}</strong></td>
-            <td>${escapeHtml(lead.notes || "—")}</td>
+            <td><a href="tel:${esc(l.mobile)}">${esc(l.mobile)}</a></td>
+            <td>${esc(l.area)}</td>
+            <td><span class="tag">${esc(l.requirement)}</span></td>
+            <td><strong>${esc(l.budget)}</strong></td>
             <td>
-              <div class="row-actions">
-                <button type="button" class="btn btn-secondary" data-action="edit" data-id="${lead.id}">Edit</button>
-                <button type="button" class="btn btn-danger" data-action="delete" data-id="${lead.id}">Delete</button>
+              <div class="row-btns">
+                <button type="button" class="btn btn-ghost" data-act="edit" data-id="${esc(l.id)}">Edit</button>
+                <button type="button" class="btn btn-danger" data-act="del" data-id="${esc(l.id)}">Del</button>
               </div>
             </td>
           </tr>
@@ -143,21 +210,20 @@ function render() {
         .join("");
 
       return `
-        <section class="city-section">
-          <div class="city-header">
-            <span>${escapeHtml(city)}</span>
-            <span class="badge">${grouped[city].length} leads</span>
+        <section class="city-box">
+          <div class="city-bar">
+            <span>${esc(city)}</span>
+            <span class="tag">${groups[city].length}</span>
           </div>
-          <div class="table-wrap">
+          <div class="table-scroll">
             <table>
               <thead>
                 <tr>
                   <th>Mobile</th>
                   <th>Area</th>
-                  <th>Requirement</th>
+                  <th>Type</th>
                   <th>Budget</th>
-                  <th>Notes</th>
-                  <th>Actions</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>${rows}</tbody>
@@ -170,78 +236,62 @@ function render() {
 }
 
 els.mobile.addEventListener("input", () => {
-  els.mobile.value = sanitizePhone(els.mobile.value);
+  els.mobile.value = cleanPhone(els.mobile.value);
 });
 
-els.form.addEventListener("submit", (e) => {
+els.form.addEventListener("submit", async (e) => {
   e.preventDefault();
   els.formError.textContent = "";
 
-  const mobile = sanitizePhone(els.mobile.value);
-  const city = els.city.value.trim();
-  const area = els.area.value.trim();
-  const budget = els.budget.value.trim();
-  const requirement = getSelectedRequirement();
-  const notes = els.notes.value.trim();
+  const payload = {
+    mobile: cleanPhone(els.mobile.value),
+    city: getRadioValue("city"),
+    requirement: getRadioValue("requirement"),
+    area: els.area.value.trim(),
+    budget: els.budget.value.trim(),
+  };
 
-  if (mobile.length < 10) {
-    els.formError.textContent = "Please enter a valid mobile number (at least 10 digits).";
-    return;
-  }
-  if (!city || !area || !requirement || !budget) {
-    els.formError.textContent = "Mobile, City, Area, Requirement, and Budget are required.";
+  if (payload.mobile.length < 10 || !payload.area || !payload.budget || !payload.city || !payload.requirement) {
+    els.formError.textContent = "Select city & type, and enter valid 10+ digit mobile, area, and budget.";
     return;
   }
 
-  const editId = els.editId.value;
-
-  if (editId) {
-    state.leads = state.leads.map((item) =>
-      item.id === editId
-        ? { ...item, mobile, city, area, budget, requirement, notes, updatedAt: Date.now() }
-        : item
-    );
-  } else {
-    state.leads.unshift({
-      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
-      mobile,
-      city,
-      area,
-      budget,
-      requirement,
-      notes,
-      createdAt: Date.now(),
-    });
+  els.submitBtn.disabled = true;
+  try {
+    const editId = els.editId.value;
+    if (editId) {
+      await updateLead(editId, payload);
+    } else {
+      await createLead(payload);
+    }
+    resetForm();
+    render();
+  } catch {
+    els.formError.textContent = "Save failed. Check Supabase policy/connection.";
+  } finally {
+    els.submitBtn.disabled = false;
   }
-
-  saveLeads();
-  resetForm();
-  render();
 });
 
 els.cancelEditBtn.addEventListener("click", resetForm);
 
-els.cityGroups.addEventListener("click", (e) => {
-  const btn = e.target.closest("button[data-action]");
+els.leadsContainer.addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-act]");
   if (!btn) return;
+  const { act, id } = btn.dataset;
 
-  const { action, id } = btn.dataset;
-  if (action === "delete") {
-    state.leads = state.leads.filter((item) => item.id !== id);
-    saveLeads();
+  if (act === "del") {
+    await deleteLead(id);
     render();
-  } else if (action === "edit") {
-    const lead = state.leads.find((item) => item.id === id);
-    if (!lead) return;
-
-    els.editId.value = lead.id;
-    els.mobile.value = lead.mobile;
-    els.city.value = lead.city;
-    els.area.value = lead.area;
-    els.budget.value = lead.budget;
-    els.notes.value = lead.notes || "";
-    setSelectedRequirement(lead.requirement);
-
+  } else if (act === "edit") {
+    const item = state.leads.find((x) => String(x.id) === String(id));
+    if (!item) return;
+    els.editId.value = item.id;
+    els.mobile.value = item.mobile;
+    els.area.value = item.area;
+    els.budget.value = item.budget;
+    setRadioValue("city", item.city);
+    setRadioValue("requirement", item.requirement);
     els.formTitle.textContent = "Edit Lead";
     els.submitBtn.textContent = "Update Lead";
     els.cancelEditBtn.classList.remove("hidden");
@@ -253,56 +303,30 @@ els.searchInput.addEventListener("input", (e) => {
   state.search = e.target.value;
   render();
 });
-
 els.filterCity.addEventListener("change", (e) => {
   state.city = e.target.value;
   render();
 });
-
 els.filterReq.addEventListener("change", (e) => {
   state.requirement = e.target.value;
   render();
 });
+els.refreshBtn.addEventListener("click", fetchLeads);
 
-function downloadFile(content, filename, type) {
-  const blob = new Blob([content], { type });
+els.exportCsvBtn.addEventListener("click", () => {
+  const header = ["City", "Area", "Requirement", "Budget", "Mobile"];
+  const lines = state.leads.map((l) =>
+    [l.city, l.area, l.requirement, l.budget, l.mobile]
+      .map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`)
+      .join(",")
+  );
+  const blob = new Blob([[header.join(","), ...lines].join("\n")], { type: "text/csv" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = filename;
+  a.download = "shared-leads.csv";
   a.click();
   URL.revokeObjectURL(url);
-}
-
-els.exportJsonBtn.addEventListener("click", () => {
-  downloadFile(JSON.stringify(state.leads, null, 2), "leads-backup.json", "application/json");
 });
 
-els.importJsonInput.addEventListener("change", async (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  try {
-    const text = await file.text();
-    const data = JSON.parse(text);
-    if (!Array.isArray(data)) throw new Error("Invalid JSON");
-    state.leads = data;
-    saveLeads();
-    render();
-  } catch {
-    alert("Invalid JSON backup file.");
-  } finally {
-    e.target.value = "";
-  }
-});
-
-els.exportCsvBtn.addEventListener("click", () => {
-  const headers = ["City", "Area", "Mobile", "Requirement", "Budget", "Notes"];
-  const rows = state.leads.map((l) =>
-    [l.city, l.area, l.mobile, l.requirement, l.budget, l.notes || ""]
-      .map((val) => `"${String(val).replace(/"/g, '""')}"`)
-      .join(",")
-  );
-  downloadFile([headers.join(","), ...rows].join("\n"), "leads-export.csv", "text/csv");
-});
-
-render();
+fetchLeads();
