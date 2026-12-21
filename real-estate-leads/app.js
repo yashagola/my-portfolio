@@ -1,4 +1,3 @@
-// Replace with your Supabase Project URL & anon key for shared multi-user sync
 const SUPABASE_URL = "https://qtargucoylhzjaxblnth.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_Hn_duxhM5Qr1Wk-z0qsUdA_r12Ygmx8";
 const LOCAL_KEY = "shared_leads_fallback_v1";
@@ -78,14 +77,17 @@ async function sbRequest(path, options = {}) {
       ...(options.headers || {}),
     },
   });
-  if (!res.ok) throw new Error(`Supabase error ${res.status}`);
+  if (!res.ok) {
+    const msg = await res.text().catch(() => "");
+    throw new Error(`Supabase error ${res.status}: ${msg}`);
+  }
   return res.status === 204 ? null : res.json();
 }
 
 async function fetchLeads() {
   if (!isCloudEnabled) {
     state.leads = loadLocal();
-    els.syncStatus.textContent = "Local mode (add Supabase keys in app.js for shared live sync)";
+    els.syncStatus.textContent = "Local mode";
     render();
     return;
   }
@@ -96,9 +98,10 @@ async function fetchLeads() {
     state.leads = Array.isArray(rows) ? rows : [];
     saveLocal(state.leads);
     els.syncStatus.textContent = "Live shared sync active (all team members see all leads)";
-  } catch {
+  } catch (err) {
     state.leads = loadLocal();
-    els.syncStatus.textContent = "Offline fallback (showing cached leads)";
+    els.syncStatus.textContent = "Sync error — check Supabase table/RLS or refresh";
+    console.error(err);
   }
   render();
 }
@@ -266,8 +269,9 @@ els.form.addEventListener("submit", async (e) => {
     }
     resetForm();
     render();
-  } catch {
-    els.formError.textContent = "Save failed. Check Supabase policy/connection.";
+  } catch (err) {
+    els.formError.textContent = "Save failed. Check Supabase table/RLS or connection.";
+    console.error(err);
   } finally {
     els.submitBtn.disabled = false;
   }
@@ -330,3 +334,8 @@ els.exportCsvBtn.addEventListener("click", () => {
 });
 
 fetchLeads();
+```[cite: 3, 4]
+
+### Quick Checklist
+* **GitHub Pages** par `index.html`, `styles.css`, ane `app.js` commit thaya pachi 1–2 min wait karo.
+* Bija PC/mobile ma link kholi **"Live shared sync active"** check karo—jo koie `Sync error` aave to Supabase ma `leads` table na column names (`mobile`, `city`, `area`, `requirement`, `budget`) match thay che ke nahi e joi lejo.
