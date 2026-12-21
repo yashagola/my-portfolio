@@ -21,7 +21,6 @@
   </header>
 
   <main class="container layout">
-    <!-- Quick Select + 3-Field Entry -->
     <section class="card entry-card">
       <div class="card-head">
         <h2 id="formTitle">Quick Add Lead</h2>
@@ -31,7 +30,6 @@
       <form id="leadForm" novalidate>
         <input type="hidden" id="editId" />
 
-        <!-- 1. City Select -->
         <div class="field">
           <span class="label">City (Select)</span>
           <div class="pill-grid" id="cityPills" role="radiogroup" aria-label="City">
@@ -43,7 +41,6 @@
           </div>
         </div>
 
-        <!-- 2. Requirement Select -->
         <div class="field">
           <span class="label">Requirement (Select)</span>
           <div class="pill-grid" id="reqPills" role="radiogroup" aria-label="Requirement">
@@ -55,7 +52,6 @@
           </div>
         </div>
 
-        <!-- 3. Only 3 Typed Fields: Number, Area, Budget -->
         <div class="three-inputs">
           <div class="field">
             <label for="mobile">Mobile *</label>
@@ -76,7 +72,6 @@
       </form>
     </section>
 
-    <!-- All Shared Leads -->
     <section class="card board-card">
       <div class="board-toolbar">
         <div class="summary" id="summaryText">0 Leads</div>
